@@ -567,6 +567,45 @@ body.net #touch .top8{display:none!important}#touch .cht{width:76px;height:44px;
 <div id="fade"></div>
 
 <script>
+'use strict';
+// На старой версии играть нельзя: если вышла новая, поверх игры встаёт экран с кнопкой «Обновить».
+// Адрес подставляет pack.py. Без интернета проверить нечем, поэтому тогда игра просто идёт дальше.
+const UPD_URL='https://raw.githubusercontent.com/thechaus/skotoboynya/main/';
+const UPD=(()=>{
+  const Z={need:null,on:false,busy:false},own=()=>window.SKOT&&SKOT.build|0,bad=()=>{try{return+localStorage.getItem('skot-bad')}catch(e){return 0}};
+  const en=()=>{try{return!!S.lang}catch(e){return false}},T=(r,e)=>en()?e:r,ver=()=>{try{return VER}catch(e){return''}};
+  let last=-1e9,box,h,p,bar,st,b;
+  const ask=async()=>{const a=new AbortController(),t=setTimeout(()=>a.abort(),8000);try{const r=await fetch(UPD_URL+'version.json?'+Date.now(),{cache:'no-store',signal:a.signal});if(!r.ok)return null;const v=await r.json();return Number.isInteger(v.build)&&v.size>0&&/^[0-9a-f]{64}$/.test(v.sha256)?{build:v.build,size:v.size,sha256:v.sha256,name:String(v.name||'').replace(/[^\d.]/g,'').slice(0,12)}:null}catch(e){return null}finally{clearTimeout(t)}};
+  // версия, которая на этом устройстве дважды не запустилась, не требуется: иначе игрок остался бы совсем без игры
+  Z.check=async()=>{if(!UPD_URL||!own()||Z.on||Z.busy)return;last=performance.now();const v=await ask();if(!v){last-=270000;return}/* нет связи: ещё раз через полминуты */Z.need=v.build>own()&&v.build!==bad()?v:null;step()};
+  // посреди матча или главы не выкидываем: экран встаёт на загрузке, в меню и на итогах
+  const free=()=>{try{if(!BOOTED)return true;if(starting||HOLD||DRW.on)return false;return mode==='menu'||mode==='end'&&!NET.on&&!($('end').hidden&&$('st-end').hidden)}catch(e){return true}};
+  const step=()=>{if(Z.need&&!Z.on&&free())show()};
+  function show(){Z.on=true;try{if(NET.on)NET.leave()}catch(e){}try{document.exitPointerLock()}catch(e){}window.gnilBack=()=>'exit';
+    const el=(t,c)=>{const e=document.createElement(t);e.style.cssText=c;return e};
+    box=el('div','position:fixed;inset:0;z-index:100000;display:grid;place-content:center;justify-items:center;gap:clamp(4px,1.6vh,14px);padding:16px;text-align:center;background:#000;color:#d6e6f2;font-size:20px;line-height:1.4;cursor:default;pointer-events:auto;touch-action:manipulation');box.id='upd';box.setAttribute('role','alertdialog');box.setAttribute('aria-modal','true');box.setAttribute('aria-labelledby','upd-h');
+    h=el('div','font-size:clamp(26px,6vmin,46px);line-height:1.15;color:#fff');h.id='upd-h';p=el('div','max-width:34em');bar=el('div','width:min(70vw,360px);height:12px;border:2px solid #d6e6f2;visibility:hidden');bar.append(el('i','display:block;height:100%;width:0;background:#e3170f'));st=el('div','min-height:1.4em;font-size:17px;opacity:.85');st.setAttribute('role','status');
+    b=el('button','font:inherit;font-size:24px;min-height:52px;padding:6px 34px;color:#fff;background:#7d120c;border:2px solid #e3170f;border-radius:2px;cursor:pointer');b.onclick=get;
+    const im=document.querySelector('#load img');if(im){const t=el('img','height:min(38vh,340px);width:auto;max-width:80vw;display:block');t.src=im.src;t.alt='';box.append(t)}box.append(h,p,b,bar,st);document.body.append(box);text();b.focus({preventScroll:true})}
+  function text(){const v=Z.need;h.textContent=T('Вышла новая версия ','New version ')+v.name+(en()?' is out':'');p.textContent=T('У вас старая версия'+(ver()?' '+ver():'')+'. На ней больше нельзя играть: обновите игру. Монеты, вещи и сюжет сохранятся.','You have an old version'+(ver()?' ('+ver()+')':'')+'. It can no longer be played: please update. Your coins, items and story are kept.');b.textContent=T('Обновить','Update')}
+  const keep=o=>new Promise(ok=>{try{const r=indexedDB.open('skotoboynya',1);r.onupgradeneeded=()=>r.result.createObjectStore('f');r.onerror=r.onblocked=()=>ok(false);r.onsuccess=()=>{try{const t=r.result.transaction('f','readwrite');t.objectStore('f').put(o,'game');t.oncomplete=()=>{r.result.close();ok(true)};t.onerror=t.onabort=()=>ok(false)}catch(e){ok(false)}}}catch(e){ok(false)}});
+  async function get(){if(Z.busy)return;Z.busy=true;b.disabled=true;b.style.opacity=.5;bar.style.visibility='visible';const fill=k=>{bar.firstChild.style.width=k*100+'%'};fill(0);let msg='';const a=new AbortController();let t=0;const alive=()=>{clearTimeout(t);t=setTimeout(()=>a.abort(),30000)};
+    try{st.textContent=T('Качаю…','Downloading…');const v=await ask()||Z.need;if(v.build>=Z.need.build)Z.need=v;text();alive();
+      const r=await fetch(UPD_URL+'game.html?'+Z.need.build,{cache:'no-store',signal:a.signal});if(!r.ok)throw 0;const rd=r.body.getReader(),q=[];let n=0,m=-1;for(;;){const c=await rd.read();if(c.done)break;alive();q.push(c.value);n+=c.value.length;if(n>Z.need.size)break;fill(n/Z.need.size);const k=n/1048576|0;if(k!==m){m=k;st.textContent=T('Качаю: ','Downloading: ')+k+T(' из ',' of ')+Math.round(Z.need.size/1048576)+T(' МБ',' MB')}}clearTimeout(t);if(n>Z.need.size)a.abort();
+      const d=new Uint8Array(await new Blob(q).arrayBuffer()),s=n===Z.need.size?Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',d)),x=>x.toString(16).padStart(2,'0')).join(''):'';
+      if(s!==Z.need.sha256)msg=T('Обновление ещё выкладывается. Попробуйте через пару минут.','The update is still being uploaded. Try again in a few minutes.');
+      else{st.textContent=T('Готово, запускаю новую версию…','Done, starting the new version…');if(await keep({build:Z.need.build,html:new TextDecoder().decode(d)})){location.reload();return}msg=T('Не хватает места на устройстве. Освободите 200 МБ и попробуйте ещё раз.','Not enough storage. Free up 200 MB and try again.')}
+    }catch(e){msg=T('Не скачалось. Проверьте интернет и попробуйте ещё раз.','Download failed. Check your internet and try again.')}
+    clearTimeout(t);Z.busy=false;b.disabled=false;b.style.opacity=1;bar.style.visibility='hidden';st.textContent=msg;b.focus({preventScroll:true})}
+  // пока экран открыт, клавиши и мышь до игры под ним не доходят
+  for(const t of['keydown','keyup','keypress','pointerdown','pointermove','mousedown','mouseup','mousemove','touchstart','touchmove','wheel'])addEventListener(t,e=>{if(!Z.on)return;e.stopImmediatePropagation();if(e.type==='keydown'&&/^(Enter|NumpadEnter|Space)$/.test(e.code)&&document.activeElement!==b){e.preventDefault();b.focus({preventScroll:true});if(!e.repeat)b.click()}else if(e.type==='keydown'&&!/^(Enter|NumpadEnter|Space|F\d+)$/.test(e.code)&&!e.ctrlKey&&!e.metaKey&&!e.altKey){e.preventDefault();b.focus({preventScroll:true})}},{capture:true,passive:false});
+  // старше, младше или та же: нужно комнате с друзьями
+  Z.cmp=(x,y)=>{const a=String(x||0).split('.'),c=String(y||0).split('.');for(let i=0;i<4;i++){const d=(a[i]|0)-(c[i]|0);if(d)return d<0?-1:1}return 0};
+  setInterval(()=>{if(performance.now()-last>300000)Z.check();step();if(Z.on){window.gnilBack=()=>'exit';if(document.activeElement!==b)b.focus({preventScroll:true})}},1000);addEventListener('online',()=>Z.check());setTimeout(()=>Z.check(),0);
+  return Z})();
+
+</script>
+<script>
 console.warn('Scripts "build/three.js" and "build/three.min.js" are deprecated with r150+, and will be removed with r160. Please use ES Modules or alternatives: https://threejs.org/docs/index.html#manual/en/introduction/Installation'),
 /**
  * @license
@@ -2006,6 +2045,8 @@ const NET=(()=>{
   const Z={on:false,host:false,cl:false,live:true,t:null,id:'',code:'',st:null,seq:0,acc:0,evs:[],evN:0,seen:0,lastN:-1,lastT:0,buf:[],cnt:{sw:0,sa:0,th:0},res:[0,0],names:{},busy:false};
   const peers=()=>Z.t?Z.t.peers():[],peer=i=>peers().find(p=>p.id===i);
   const hostP=()=>peers().find(p=>p.p.h&&!p.me);
+  // вместе играют только одинаковые версии
+  const same=p=>p.p.v===9&&p.p.vr===VER,vr=p=>/^[\d.]{1,12}$/.test(p.p.vr)?p.p.vr:'';
 
   /* ---------- связь ---------- */
   const wait=(p,ms)=>Promise.race([p,new Promise(r=>setTimeout(()=>r(null),ms))]);
@@ -2022,13 +2063,14 @@ const NET=(()=>{
     if(mode!=='menu'||starting||$('net').hidden){t.leave();Z.busy=false;return}/* пока соединялось, игрок уже ушёл */
     Z.t=t;Z.code=code;Z.on=true;Z.host=host;Z.cl=!host;Z.st=null;Z.live=true;CHAT.reset();card();
     if(!host){const t0=performance.now();while(!hostP()&&performance.now()-t0<10000)await new Promise(r=>setTimeout(r,200));if(!hostP()){leave();Z.busy=false;status('Комнаты с таким кодом нет. Проверь код и что хозяин её не закрыл.');return}}
-    const h=hostP();Z.old=h&&h.p.st?h.p.st.id:0;Z.busy=false;lobby()}
-  function card(){if(Z.t)Z.t.presence({v:8,nm:str(S.nick,14)||'Гость',rl:Z.role||'surv',sk:S.skin,ks:S.krnd?-1:S.ksk,cz:S.eq,...(Z.host?{h:1,...(S.nst?{gm:'story',sv:STY.netCard()}:{gm:S.gm}),df:S.diff,mp:S.map,sc:S.sec?1:0}:{})})}
+    const h=hostP();if(h&&!same(h)){const v=vr(h),o=v&&UPD.cmp(v,VER)>0;leave();Z.busy=false;status(o?(S.lang?'The room runs version '+v+', you have '+VER+'. Update your game.':'В комнате версия '+v+', а у вас '+VER+'. Обновите игру.'):(S.lang?'The host has an old version of the game. They need to update it to '+VER+'.':'У хозяина комнаты старая версия игры. Ему нужно обновить её до '+VER+'.'));if(o)UPD.check();return}
+    Z.old=h&&h.p.st?h.p.st.id:0;Z.busy=false;lobby()}
+  function card(){if(Z.t)Z.t.presence({v:9,vr:VER,nm:str(S.nick,14)||'Гость',rl:Z.role||'surv',sk:S.skin,ks:S.krnd?-1:S.ksk,cz:S.eq,...(Z.host?{h:1,...(S.nst?{gm:'story',sv:STY.netCard()}:{gm:S.gm}),df:S.diff,mp:S.map,sc:S.sec?1:0}:{})})}
   function leave(){if(Z.t)Z.t.leave();Object.assign(Z,{t:null,on:false,host:false,cl:false,st:null,evs:[],seen:0,lastN:-1,buf:[]});lobby()}
   function lost(){if(!Z.on)return;leave();if(mode!=='menu'){ENDS.drop();toMenu()}show('net');status('Хозяин вышел или связь пропала.')}
 
   /* ---------- комната ---------- */
-  function roster(){const l=peers().filter(p=>p.p.v===8),h=l.find(p=>p.p.h),gm=GM[h&&h.p.gm]?h.p.gm:'harvest',map=h&&MAPS[h.p.mp]&&h.p.mp!=='house'?h.p.mp:'farm';l.sort((a,b)=>(b.p.h?1:0)-(a.p.h?1:0)||(a.id<b.id?-1:1));let s=0,k=0,rn=0;const st=gm==='story',out=[],mx=st?5:4+GM[gm].ks;
+  function roster(){const l=peers().filter(same),h=l.find(p=>p.p.h),gm=GM[h&&h.p.gm]?h.p.gm:'harvest',map=h&&MAPS[h.p.mp]&&h.p.mp!=='house'?h.p.mp:'farm';l.sort((a,b)=>(b.p.h?1:0)-(a.p.h?1:0)||(a.id<b.id?-1:1));let s=0,k=0,rn=0;const st=gm==='story',out=[],mx=st?5:4+GM[gm].ks;
     for(const p of l){const rl=st?'surv':gm==='morph'?'rand':p.p.rl,kill=rl==='kill'&&k<GM[gm].ks,rand=rl==='rand';if(s+k+rn>=mx||!kill&&!rand&&s>=(st?5:4)){out.push({peer:p.id,me:p.me,role:'',name:str(p.p.nm,14)||'Гость',skin:clamp(num(p.p.sk)|0,0,LOOKN.length-1),cz:cleanCz(p.p.cz),h:!!p.p.h});continue}kill?k++:rand?rn++:s++;out.push({peer:p.id,me:p.me,role:kill?'kill':'surv',name:str(p.p.nm,14)||'Гость',rnd:rand?1:0,kr:num(p.p.ks)<0?1:0,ks:okK(num(p.p.ks)),sk:clamp(num(p.p.sk)|0,0,LOOKN.length-1),skin:kill?okK(num(p.p.ks)):clamp(num(p.p.sk)|0,0,LOOKN.length-1),cz:cleanCz(p.p.cz),h:!!p.p.h})}
     return{gm,map,sv:h&&h.p.sv,sec:gm==='morph'||h&&h.p.sc?1:0,diff:clamp(num(h&&h.p.df,1)|0,0,2),l:out}}
   // кто нажал «Случайно», тянет жребий: сначала свободное место маньяка, остальные выжившие
@@ -2039,7 +2081,7 @@ const NET=(()=>{
     $('n-role').hidden=$('n-skin').hidden=r.gm==='story';$('n-start').textContent=tr(r.gm==='story'?'Начать сюжет':'Начать матч');$('n-diff').firstElementChild.textContent=tr(r.gm==='story'?'Сложность:':'Боты:');if(r.gm==='story')$('n-mode').textContent=STY.netName(r.sv)+'. '+tr('Проходите сюжет вместе: до пяти человек.');else $('n-mode').textContent='Режим: '+GM[r.gm].n+'. '+GM[r.gm].d+(r.sec?' Свою роль каждый узнает тайно.':'')+(GM[r.gm].map?'':' Карта: '+MAPS[r.map].n+'.');$('n-hostset').hidden=!Z.host;$('n-start').hidden=!Z.host;
     const h=hostP(),playing=h&&h.p.st&&h.p.st.id!==Z.old;
     status(Z.host?(Z.t.kind==='tab'?'Нет связи с интернетом: код сработает только в другой вкладке этого браузера.':r.gm==='story'?'Скажи код друзьям. Начать можно любым составом.':'Скажи код друзьям. Пустые места займут боты.'):'Ждём, пока хозяин начнёт.');
-    if(peers().some(p=>p.p.v&&p.p.v!==8))status('В комнате разные версии игры. Обновите игру у всех.');
+    const od=peers().filter(p=>p.p.v&&!p.me&&!same(p));if(od.length){const w=od.map(p=>str(p.p.nm,14)||'Гость').join(', '),nw=od.some(p=>UPD.cmp(vr(p),VER)>0);status(nw?(S.lang?'Someone here has a newer version. Update your game.':'В комнату зашли с новой версией. Обновите игру.'):(S.lang?'Old version of the game: '+w+'. They cannot play until they update to '+VER+'.':'Старая версия игры: '+w+'. Играть можно после обновления до '+VER+'.'));if(nw)UPD.check()}
     if(Z.cl&&playing&&(mode!=='play'&&mode!=='pause'||Z.st&&Z.st.gm==='story'&&h.p.st.gm==='story')&&(!Z.st||Z.st.id!==h.p.st.id)){const st=h.p.st;Z.st=st;if(clean(st)&&st.ros.some(q=>q.peer===meId()))launch(st);else{Z.old=st.id;if(mode==='play'||mode==='pause'){const hold=NET.keep;NET.keep=1;toMenu();NET.keep=hold;show('net');STY.netKind()}status('Матч уже идёт. Ты войдёшь в следующий.')}}}
   const meId=()=>(peers().find(p=>p.me)||{}).id;
   function clean(st){if(!Array.isArray(st.ros)||!GM[st.gm]||!num(st.seed))return false;const sv=st.gm==='story'?STY.cleanSv(st.sv):null;if(st.gm==='story'&&!sv)return false;st=Z.st={...st,sv,map:MAPS[st.map]?st.map:'farm',seed:num(st.seed)|0,diff:clamp(num(st.diff,1)|0,0,2),sec:st.sec?1:0,ch:clamp(num(st.ch)|0,0,100),sk:Number.isInteger(st.sk)?okK(st.sk):null,ros:st.ros.slice(0,6).map(q=>({peer:String(q.peer),role:q.role==='kill'?'kill':'surv',rnd:q.rnd?1:0,name:str(q.name,14),skin:q.role==='kill'?okK(num(q.skin)):num(q.skin)|0,cz:cleanCz(q.cz)}))};return true}
@@ -8945,7 +8987,7 @@ let fpsT=0,fpsN=0;
 
 /* ---------- экраны и управление ---------- */
 const scr=['photos','story','st-end','menu','learn','daily','shop','edit','role','net','how','settings','pause','end'];let backTo='menu',locked=false,canLock=false,curX=.5,curY=.5;
-const VER='1.30';
+const VER='1.31';
 // подсветка выбранной кнопки нужна только тем, кто ходит по меню клавишами
 let KBN0=false;addEventListener('keydown',e=>{if(/^(Tab|Arrow)/.test(e.code))KBN0=true},true);for(const t of['pointerdown','pointermove'])addEventListener(t,()=>{KBN0=false},true);
 function show(n){if(grabKey&&n!=='settings'){grabKey=null;keyRows()}for(const s of scr)$(s).hidden=s!==n;document.body.classList.toggle('play',!n);if(n){const b=$(n).querySelector('button');if(b&&KBN0)b.focus({preventScroll:true});else if(document.activeElement&&document.activeElement!==document.body)document.activeElement.blur();HOT.off()}}
