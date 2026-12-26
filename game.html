@@ -887,7 +887,7 @@ function target(s){ // what would E do here
   if(s.carry&&Math.hypot(s.x-MID-.5,s.y-MID-.5)<1.9)return{t:'burn',l:'Сжечь череп'};
   if(!s.carry){const g=G.burned+skulls.length<G.need+2&&graves.find(g=>!g.done&&dist(g,s)<1.1);if(g)return{t:'dig',o:g,l:g.k==='vat'?'Искать череп в чане':'Копать могилу'}}
   const tp=traps.find(t=>!t.c&&dist(t,s)<1);if(tp)return{t:'disarm',o:tp,l:'Обезвредить капкан'};
-  const h=hides.find(h=>h.who==null&&(dist(h,s)<1.05||Math.hypot(h.fx-s.x,h.fy-s.y)<.5));if(h)return{t:'hide',o:h,l:HN[h.k]};
+  const h=hides.find(h=>hFree(h)&&(dist(h,s)<1.05||Math.hypot(h.fx-s.x,h.fy-s.y)<.5));if(h)return{t:'hide',o:h,l:HN[h.k]};
   return null}
 const HN={closet:'Спрятаться в шкаф',hay:'Залезть в сено',locker:'Спрятаться в шкафчик',bed:'Залезть под кровать'};
 function work(s,dt){const t=target(s);s.act=!!t&&t.t!=='hide';if(!t){s.burn=0;s.wk=0;return null}
@@ -1155,13 +1155,15 @@ function addHide(k,x,y,a){const c=id(x,y);cell[c]=k==='bed'?8:7;if(k!=='hay')fsh
 const clearMap=()=>{YIN.clear();if(typeof HM!=='undefined')HM=null;wails=[];hides=[];cans=[];traps=[];crows=[];kSpawn=[];lampsM=[]};
 // Место вплотную перед укрытием: по лицу вещи наружу до первой свободной точки. Дальше метра от дверцы не бывает
 const OUTD={closet:[-1.08,.97,1.45],locker:[-1.08,.93,1.4],hay:[0,.9,1.8],bed:[0,-.05,1.9]};
-function outSpot(h,e){const q=OUTD[h.k]||OUTD.hay,c=Math.cos(h.a),s=Math.sin(h.a),B={r:e&&e.r||.19,kill:!!(e&&e.kill),thin:e&&e.thin};for(let d=q[1];d<=q[2]+.01;d+=.05)for(const w of[0,.2,-.2,.4,-.4]){const x=h.x+(c*(q[0]+d)-s*w)/K,y=h.y+(s*(q[0]+d)+c*w)/K;if(freeAt(B,x,y))return{x,y}}return{x:h.fx,y:h.fy}}
+function outSpot(h,e){const q=OUTD[h.k]||OUTD.hay,c=Math.cos(h.a),s=Math.sin(h.a),B={r:e&&e.r||.19,kill:!!(e&&e.kill),thin:e&&e.thin};for(let d=q[1];d<=q[2]+.01;d+=.05)for(const w of[0,.2,-.2,.4,-.4]){const x=h.x+(c*(q[0]+d)-s*w)/K,y=h.y+(s*(q[0]+d)+c*w)/K;if(freeAt(B,x,y)&&!(e&&!B.kill&&G&&G.surv.some(p=>p!==e&&!(p.hid>=0)&&p.state==='ok'&&Math.hypot(p.x-x,p.y-y)<.2)))return{x,y}}return{x:h.fx,y:h.fy}}
 // Кто стоит прямо перед дверцей. Проскочить сквозь него нельзя
 function atDoor(h){const o=outSpot(h),c=Math.cos(h.a),s=Math.sin(h.a);for(const k of G.ks){if(k.sleep||k.gone||k.thin||k.up>0||k.carry)continue;const d=Math.hypot(k.x-o.x,k.y-o.y),f=(k.x-h.x)*c+(k.y-h.y)*s;if(d<.62&&f>-.7)return k}return null}
-function enterHide(s,h){const i=G.surv.indexOf(s);if(h.who!=null||s.hid>=0)return;const os=outSpot(h,s);s.ha0=s.a;h.who=i;s.hid=h.i;s.hL=h;s.hout=0;s.x=os.x;s.y=os.y;s.a=h.a;s.p=0;s.ix=s.iy=0;s.mv=0;s.cr=false;s.cw=s.cwT=0;s.act=false;s.hu=true;s.br=1;s.gasp=0;if(me(s))s.crT=s.runT=false;s.luck=R()<.82;s.ep++;s.hids=(s.hids||0)+1;noChk(s);A.fx(h.k==='hay'?'corn':'door',.5*near(s),s);
+// в сюжете с друзьями в одно укрытие помещаются трое, в остальных играх один
+const hidIn=(h,s)=>G.surv.filter(p=>p!==s&&p.hid===h.i),hFree=h=>G.gm==='story'&&ST.co()?hidIn(h).length<3:h.who==null;
+function enterHide(s,h){const i=G.surv.indexOf(s);if(!hFree(h)||s.hid>=0)return;const os=outSpot(h,s);s.ha0=s.a;h.who=i;s.hid=h.i;s.hL=h;s.hout=0;s.x=os.x;s.y=os.y;s.a=h.a;s.p=0;s.ix=s.iy=0;s.mv=0;s.cr=false;s.cw=s.cwT=0;s.act=false;s.hu=true;s.br=1;s.gasp=0;if(me(s))s.crT=s.runT=false;s.luck=R()<.82;s.ep++;s.hids=(s.hids||0)+1;noChk(s);A.fx(h.k==='hay'?'corn':'door',.5*near(s),s);
   // видел, как ты залез: идёт прямо туда
   for(const k of G.ks)if(k.bot&&!k.thin&&k.ai==='chase'&&k.tgt===s){if(G.t-k.seen<.7&&los(k.x,k.y,s.x,s.y)>=0){k.goH=h;k.gH=0}}}
-function leaveHide(s,quiet){if(!(s.hid>=0))return;const h=hides[s.hid];s.hid=-1;if(h&&!NET.cl)h.who=null;s.hu=true;s.ep++;s.hout=0;if(h){const o=outSpot(h,s);s.x=o.x;s.y=o.y;s.ix=s.iy=0;if(!quiet)A.fx(h.k==='hay'?'corn':'door',.5*near(s),s)}s.goal=null}
+function leaveHide(s,quiet){if(!(s.hid>=0))return;const h=hides[s.hid];s.hid=-1;if(h&&!NET.cl){const p=hidIn(h,s)[0];h.who=p?G.surv.indexOf(p):null}s.hu=true;s.ep++;s.hout=0;if(h){const o=outSpot(h,s);s.x=o.x;s.y=o.y;s.ix=s.iy=0;if(!quiet)A.fx(h.k==='hay'?'corn':'door',.5*near(s),s)}s.goal=null}
 // Внутри надо задерживать дыхание, пока он рядом
 function tickHid(s,dt){const h=hides[s.hid];if(!h)return;const i=s.in,d=kD(h);s.mv=0;s.act=false;const nr=d<3.4,hold=s.bot?nr&&s.luck:!!(i.run||i.cr);
   if(s.brk){s.br=Math.min(1,s.br+dt/4);if(s.br>.45)s.brk=false}else if(hold){s.br-=dt/(s.bot?14:7.5);if(s.br<=0){s.br=0;s.brk=true;if(!NET.cl)gasp(s,h,9)}}else s.br=Math.min(1,s.br+dt/5);
@@ -1177,7 +1179,7 @@ function tickHid(s,dt){const h=hides[s.hid];if(!h)return;const i=s.in,d=kD(h);s.
 function gasp(s,h,r){A.fx('gasp',.35+near(s),s);for(const k of G.ks)if(k.bot&&!k.thin&&!k.goH&&k.ai!=='chase'&&dist(k,h)<r&&R()<[.35,.55,.8][G.diff]){k.goH=h;k.gH=0;k.fz=0}if(G.me.kill&&dist(G.me,h)<r+3)G.noise={x:h.x,y:h.y,t:3}}
 // Маньяк ломает дверцу. Кого нашёл, того хватает
 function checkHide(k,h,dt){if(k.bot&&!NET.cl){const o=outSpot(h,k),x=o.x-k.x,y=o.y-k.y,d=Math.hypot(x,y);if(d>.06&&d<1.8){const v=Math.min(d,dt*1.1);mv(k,x/d*v,y/d*v)}}k.saw+=dt/(k.bot?1.15:.85);k.cutT=(k.cutT||0)-dt;if(k.cutT<0){k.cutT=.3;A.fx('crack',near(k)*.6,k)}if(NET.cl){k.saw=Math.min(k.saw,.98);return}if(k.saw<1)return;k.saw=0;k.goH=null;k.gH=0;h.op=7;A.fx('door',.3+near(k),k);const s=h.who!=null&&G.surv[h.who];
-  if(s&&s.hid===h.i){if(G.grab)return;leaveHide(s,1);s.inv=0;s.hurtT=.6;if(me(s))SCR.hook('found');grab(s,k)}else{k.hP=h;if(k.bot){k.ai='patrol';k.goal=null}sayTo(k,'Пусто',1.2)}}
+  if(s&&s.hid===h.i){if(G.grab)return;/* остальные выскакивают, пока он занят первым */const z=hidIn(h,s);leaveHide(s,1);s.inv=0;s.hurtT=.6;if(me(s))SCR.hook('found');grab(s,k);for(const p of z){leaveHide(p,1);p.inv=Math.max(p.inv,2)}}else{k.hP=h;if(k.bot){k.ai='patrol';k.goal=null}sayTo(k,'Пусто',1.2)}}
 /* ---------- бутылки ---------- */
 const THR=6.5;
 function throwCan(s){if(!s.can||s.hid>=0||s.trp||s.throwT>0)return;s.can--;s.thrown=(s.thrown||0)+1;s.throwT=THT;s.canT=1;const c=Math.cos(s.a),n=Math.sin(s.a);let d=.4;for(;d<THR;d+=.15)if(solidAt(s.x+c*d,s.y+n*d,true,true))break;d=Math.max(.3,d-.25);const x=s.x+c*d,y=s.y+n*d,t=.73+d*.1;G.air.push({x,y,t});A.fx('swing',.4*near(s),s);flyCan(s.x,s.y,x,y,t);if(NET.host)NET.ev(['t',G.all.indexOf(s),Math.round(x*100)/100,Math.round(y*100)/100,Math.round(t*100)/100])}
@@ -5367,9 +5369,9 @@ const AIM=(()=>{
     if(!s.carry)for(const o of skulls)if(nr(o,1.8))add('pick',o,L('Взять череп','Take the skull'),{p:'k'});
     if((s.salt|0)<CAP(s,'salt'))for(const o of salts)if(nr(o,1.4))add('pick',o,L('Взять соль','Take the salt'),{p:'s'});
     if((s.can|0)<CAP(s,'can'))for(const o of cans)if(nr(o,1.4))add('pick',o,L('Взять бутылку','Take the bottle'),{p:'c'});
-    for(const h of hides)if(h.who==null&&nr(h,2.4))add('hide',h,HN[h.k]);return cand}
+    for(const h of hides)if(hFree(h)&&nr(h,2.4))add('hide',h,HN[h.k]);return cand}
   const CAP=(s,k)=>s.bot?(k==='salt'?1:2):k==='salt'?3:4;
-  const okT=t=>{const o=t.o;return t.t==='story'?ST.can().includes(o):t.t==='cab'?CB.free(o,G.me):t.t==='hide'?o.who==null:t.t==='dig'?!o.done:t.t==='disarm'?!o.c&&traps.includes(o):t.t==='free'?!!o.trp&&o.state==='ok':t.t==='save'?o.state==='buried':t.t==='burn'?!!G.me.carry:t.t==='pick'?(t.p==='k'?skulls:t.p==='s'?salts:cans).includes(o):false};
+  const okT=t=>{const o=t.o;return t.t==='story'?ST.can().includes(o):t.t==='cab'?CB.free(o,G.me):t.t==='hide'?hFree(o):t.t==='dig'?!o.done:t.t==='disarm'?!o.c&&traps.includes(o):t.t==='free'?!!o.trp&&o.state==='ok':t.t==='save'?o.state==='buried':t.t==='burn'?!!G.me.carry:t.t==='pick'?(t.p==='k'?skulls:t.p==='s'?salts:cans).includes(o):false};
   const lab=t=>{if(t.t==='story')t.l=ST.lab(t.o);return t};
   // оценка: меньше единицы значит под прицелом. Мелочь берётся с щедрым запасом, на телефоне запас больше
   function score(m,t){const b=box(t);if(!b)return 9;const r=reach(m,b),R=b.R||1.5,held=cur&&cur.o===t.o&&cur.t===t.t;if(r>R+(held?.12:0))return 9;const q=miss(b),tc=TC.on?1.55:1,k=(held?t.t==='cab'?1.15:1.35:1)*tc,c=clamp((R+.4-r)/1.2,.65,1.25);
@@ -5386,7 +5388,7 @@ const AIM=(()=>{
   // друг по сети сам говорит хозяину, на что навёлся; хозяин проверяет только, что это рядом и свободно
   const code=t=>{if(!t)return 0;const i=t.o;return t.t==='story'?'s'+ST.O.indexOf(i):t.t==='hide'?'h'+i.i:t.t==='cab'?'c'+i.i:t.t==='dig'?'g'+graves.indexOf(i):t.t==='disarm'?'t'+i.id:t.t==='pick'?'p'+t.p+i.id:t.t==='burn'?'b':t.t==='save'?'v'+G.surv.indexOf(i):t.t==='free'?i===G.me?0:'f'+G.surv.indexOf(i):0};
   function from(s){const c=String(s.aimc||''),n=+c.slice(c[0]==='p'?2:1);let t=null;const by=(k,o,l,d,x)=>o&&dist(o,s)<d?{t:k,o,l,...x}:null;
-    if(c[0]==='s'){const o=G.gm==='story'&&!ST.over&&ST.O[n];return o&&!o.auto&&ST.live(o,s)&&Math.hypot(o.sx-s.x,o.sy-s.y)<(o.rad||1)+1.1?{t:'story',o,l:''}:null}if(c[0]==='h'){const h=hides[n];t=h&&h.who==null?by('hide',h,HN[h.k],1.9):null}else if(c[0]==='c'){const o=CB.L[n];t=o&&CB.free(o,s)?by('cab',o,o.l,1.5):null}
+    if(c[0]==='s'){const o=G.gm==='story'&&!ST.over&&ST.O[n];return o&&!o.auto&&ST.live(o,s)&&Math.hypot(o.sx-s.x,o.sy-s.y)<(o.rad||1)+1.1?{t:'story',o,l:''}:null}if(c[0]==='h'){const h=hides[n];t=h&&hFree(h)?by('hide',h,HN[h.k],1.9):null}else if(c[0]==='c'){const o=CB.L[n];t=o&&CB.free(o,s)?by('cab',o,o.l,1.5):null}
     else if(c[0]==='g'){const g=graves[n];t=!s.carry&&g&&!g.done&&G.burned+skulls.length<G.need+2?by('dig',g,'',1.4):null}else if(c[0]==='t'){const o=traps.find(o=>o.id===n&&!o.c);t=by('disarm',o,'',1.3)}
     else if(c[0]==='p'){const A=c[1]==='k'?skulls:c[1]==='s'?salts:cans,o=A.find(o=>o.id===n);t=o&&(c[1]!=='k'||!s.carry)&&(c[1]!=='s'||(s.salt|0)<3)&&(c[1]!=='c'||(s.can|0)<4)?by('pick',o,'',1.5,{p:c[1]}):null}
     else if(c==='b')t=s.carry&&Math.hypot(s.x-MID-.5,s.y-MID-.5)<2.1?{t:'burn',l:''}:null;else if(c[0]==='v'){const o=G.surv[n];t=o&&o!==s&&o.state==='buried'?by('save',o,'',1.4):null}else if(c[0]==='f'){const o=G.surv[n];t=o&&o!==s&&o.trp&&o.state==='ok'?by('free',o,'',1.4):null}
@@ -7989,7 +7991,7 @@ function genRoad(){const Q=kit(),U=Q.used;cell.fill(1);
     if(side){const[px,py,v]={w:[x,y+(h>>1),0],e:[x+w-1,y+(h>>1),0],s:[x+(w>>1),y+h-1,1],n:[x+(w>>1),y,1]}[side],c=id(px,py);cell[c]=0;doorC[c]=v?1:2;covers.push({k:'door',x:px+.5,y:py+.5,hor:!!v,ty,s:side==='n'||side==='w'?-1:1});for(let k=-2;k<=2;k++)U[v?id(px,py+k):id(px+k,py)]=1;
       cell[side==='w'||side==='e'?id(x+3,y):id(x,y+3)]=4}
     decor.push({k:'candle',x:x+w-1.4,y:y+h-1.4,h:.22,lit:1.6});for(let j=-1;j<=h;j++)for(let i=-1;i<=w;i++)U[id(x+i,y+j)]=1};
-  barn(11,29,7,7,2,'w');addHide('closet',12,34,0);{const c=id(16,30);cell[c]=8;covers.push({k:'crates',low:1,x:16.5,y:30.5,a:0,in:1})}
+  barn(11,29,7,7,2,'w');addHide('closet',12,34,0);/* пока ворота закрыты, спрятаться можно только здесь: места должно хватить пятерым */addHide('hay',10,29,PI);addHide('hay',9,20,PI);addHide('hay',13,37,-PI/2);addHide('hay',17,37,-PI/2);for(const c of[id(10,29),id(9,29),id(9,20),id(8,20),id(13,37),id(13,36),id(17,37),id(17,36)])U[c]=1;{const c=id(16,30);cell[c]=8;covers.push({k:'crates',low:1,x:16.5,y:30.5,a:0,in:1})}
   barn(25,7,9,7,2,'s');addHide('closet',26,8,0);{const c=id(32,8);cell[c]=8;covers.push({k:'table',low:1,x:32.5,y:8.5,a:0,in:1})}
   barn(24,31,8,6,3,'n');addHide('closet',25,35,-PI/2);
   barn(34,16,6,12,3,'');for(let y=17;y<27;y++)for(let x=35;x<39;x++){cell[id(x,y)]=6;indoor[id(x,y)]=0}
@@ -8261,7 +8263,7 @@ const ST=(()=>{
     else if(c==='cnd'){m.cnd=(m.cnd|0)+(a|0);hudT=0}else if(c==='say')say(tr(String(a).slice(0,120)),4);else if(c==='slip'){flash=.9*S.shake;G.shake=.7*S.shake}
     else if(c==='act'){Z.over=1;save0();if(!a)$('st-fade').classList.add('on')}else if(c==='win'){Z.over=0;win()}else if(c==='fin'){Z.over=0;finale(a===2?1:a)}}
   // друг вышел: ноша остаётся на земле, цели его больше не ждут
-  function left(s){drop(s);s.off=1;s.bot=false;if(G.grab&&G.grab.s===s){const k=G.grab.k;G.grab=null;k.stun=Math.max(k.stun,2);k.tgt=null;k.ai='patrol';k.goal=null}for(const k of G.ks)if(k.carry===s)k.carry=null;s.chk=null;if(s.hid>=0){const h=hides[s.hid];if(h)h.who=null;s.hid=-1}s.state='out';s.x=s.y=-50;s.ep++;const t=s.name+' '+tr(L('вышел из игры','left the game'));say(t,3);tell(0,'say',t)}
+  function left(s){drop(s);s.off=1;s.bot=false;if(G.grab&&G.grab.s===s){const k=G.grab.k;G.grab=null;k.stun=Math.max(k.stun,2);k.tgt=null;k.ai='patrol';k.goal=null}for(const k of G.ks)if(k.carry===s)k.carry=null;s.chk=null;if(s.hid>=0){const h=hides[s.hid];s.hid=-1;if(h){const p=hidIn(h,s)[0];h.who=p?G.surv.indexOf(p):null}}s.state='out';s.x=s.y=-50;s.ep++;const t=s.name+' '+tr(L('вышел из игры','left the game'));say(t,3);tell(0,'say',t)}
   // меши предметов и свечение у целей
   let GR=null,SNOW=null;const PM=new Map();
   function props(){if(GR&&GR.parent)GR.parent.remove(GR);PM.clear();SNOW=null;GR=new THREE.Group();lvl.add(GR);MIR.drop('mirr');for(const o of Z.O){const g=new THREE.Group();g.position.set(o.x*K,(/^(car|trunk|cab)$/.test(o.s&&o.s.at&&o.s.at[0]||'')?0:floorAt(o.x,o.y))+.02,o.y*K);let m=null;if(o.k){m=new THREE.Mesh(BLG(o.k),matVS);m.castShadow=m.receiveShadow=true;m.scale.setScalar(o.s0||PS[o.k]||1.3);m.rotation.y=hash(o.x*9|0,o.y*9|0)*6;g.add(m)}const l=glow(o.c||0xffd98a,o.k==='jaw'?.6:o.k?.9:.7,o.k==='jaw'?.16:.3);l.position.y=o.k?.16:o.rad===2.2?.9:1.05;g.add(l);GR.add(g);const q0={g,l,m};PM.set(o,q0);if(o.s&&o.s.k==='mirr'&&o.a!==undefined){const c=q0.cl=new THREE.Mesh(BLG('mirrC'),matVS);c.castShadow=c.receiveShadow=true;c.rotation.y=o.a;g.add(c);q0.ck=o.done?1:0;MIR.add('mirr',mx([o.x*K,floorAt(o.x,o.y),o.y*K],[0,o.a,0]),()=>q0.ck>.05)}if(o.done&&o.keep&&o.s&&(o.s.t==='do'||o.s.t==='trail'||o.s.t==='order'&&o.k==='cand'))lit(o);if(o.k==='hatch'&&o.a!==undefined&&m){m.rotation.y=o.a;q0.ld=new THREE.Mesh(BLG('hatchL'),matVS);q0.ld.castShadow=q0.ld.receiveShadow=true;q0.ld.position.set(0,.17,-.57);q0.ld.v=o.done?1:0;m.add(q0.ld)}}}
@@ -9080,7 +9082,7 @@ let fpsT=0,fpsN=0;
 
 /* ---------- экраны и управление ---------- */
 const scr=['photos','story','st-end','menu','learn','daily','shop','edit','role','net','how','settings','pause','end'];let backTo='menu',locked=false,canLock=false,curX=.5,curY=.5;
-const VER='1.33';
+const VER='1.34';
 // подсветка выбранной кнопки нужна только тем, кто ходит по меню клавишами
 let KBN0=false;addEventListener('keydown',e=>{if(/^(Tab|Arrow)/.test(e.code))KBN0=true},true);for(const t of['pointerdown','pointermove'])addEventListener(t,()=>{KBN0=false},true);
 function show(n){if(grabKey&&n!=='settings'){grabKey=null;keyRows()}for(const s of scr)$(s).hidden=s!==n;document.body.classList.toggle('play',!n);if(n){const b=$(n).querySelector('button');if(b&&KBN0)b.focus({preventScroll:true});else if(document.activeElement&&document.activeElement!==document.body)document.activeElement.blur();HOT.off()}}
