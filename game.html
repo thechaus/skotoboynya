@@ -514,6 +514,8 @@ body.net #touch .top8{display:none!important}#touch .cht{width:76px;height:44px;
     <div class="row seg" id="s-vib"><span>Вибрация</span><button data-v="1">Вкл</button><button data-v="0">Выкл</button></div>
     <button id="s-edit">Изменить персонажа</button>
     <button id="s-reset">Сбросить настройки</button>
+    <div class="row seg" id="s-file" hidden><span>Сохранение</span><button id="s-out">В файл</button><button id="s-in">Из файла</button><input type="file" id="s-pick" accept=".json" hidden></div>
+    <p id="s-fst" role="status" hidden></p>
   </div>
   <div class="tab" id="t-snd" hidden>
     <label class="row"><span>Общая громкость</span><input type="range" id="s-vol" min="0" max="100"><output></output></label>
@@ -698,7 +700,7 @@ const S0={vol:70,vc:1,vmic:100,vfr:100,vdist:1,vhear:0,mvf:0,sfx:100,mus:80,ui:4
 const S={...S0,keys:{}};
 try{Object.assign(S,JSON.parse(localStorage.getItem('gnil3d')||'{}'))}catch(e){}if(!S.mvf){S.mvf=1;S.mui=20}if(!S.cof){S.cof=1;S.cur=0}if(!S.btn9){S.btn9=1;S.btn=9}/* 1.25: холодный стиль один раз сменяет прежние цвет и вид кнопок по умолчанию */if(!S.cold){S.cold=1;if(!S.acc)S.acc=5;if(S.btn===9)S.btn=15}
 /* 1.27: этих настроек больше нет, у всех значения по умолчанию */Object.assign(S,{mui:20,btn:15,acc:5,cur:0,side:1,ui:S0.ui,vmic:100,vdist:1,vhear:0,chat:1,auto:1});if(!S.s27){S.s27=1;S.grain=S.crt=S.vhs;if(!(S.q>=0))S.q=2}
-const save=()=>{try{localStorage.setItem('gnil3d',JSON.stringify(S))}catch(e){}};
+let SAVEOFF=0;const save=()=>{if(SAVEOFF)return;try{localStorage.setItem('gnil3d',JSON.stringify(S))}catch(e){}};
 if(!S.keys||typeof S.keys!=='object')S.keys={};
 for(const k of['rad','rmode','rduck','rshuf','pls','pl','web','wcur'])delete S[k];delete S.keys.radio;
 /* ---------- клавиши ---------- */
@@ -8911,6 +8913,38 @@ button.pho{cursor:pointer;transition:transform .18s}button.pho:hover,button.pho:
 </script>
 <script>
 'use strict';
+// Перенос сохранения: на компьютере монеты, вещи, сюжет и снимки можно записать в файл и открыть в другом месте,
+// например перейти из браузера в программу для Windows. На телефоне этого нет: там одно приложение.
+const SVF=(()=>{const L=(r,e)=>{EN[r]=e;return r},PH='skot-photo',st=$('s-fst'),b=$('s-in'),name='Из файла';let got=null,tm=0;
+  const T={out:L('Файл сохранения записан. Обычно он в папке «Загрузки».','Save file written. It is usually in your Downloads folder.'),bad:L('Это не файл сохранения Скотобойни.','This is not a Slaughterhouse save file.'),
+    sure:L('Монеты, вещи и сюжет здесь заменятся на те, что в файле. Нажми «Заменить», если согласен.','Your coins, items and story here will be replaced by the ones in the file. Press “Replace” to agree.'),rep:L('Заменить','Replace'),full:L('Не получилось записать сохранение: нет места.','Could not store the save: no space left.')};
+  L('Сохранение','Save data');L('В файл','To file');L('Из файла','From file');
+  const say=t=>{st.hidden=!t;st.textContent=t||''},calm=()=>{got=null;clearTimeout(tm);b.textContent=name};
+  // файл мог прислать кто угодно: берём только простые данные, знаки разметки выбрасываем
+  const ok=(v,d)=>{if(d>12)return false;if(v===null||typeof v==='boolean')return true;if(typeof v==='number')return Number.isFinite(v);if(typeof v==='string')return v.length<4000;if(Array.isArray(v))return v.every(x=>ok(x,d+1));return typeof v==='object'&&Object.keys(v).every(k=>k!=='__proto__'&&ok(v[k],d+1))};
+  const plain=o=>!!o&&typeof o==='object'&&!Array.isArray(o);
+  // испорченное поле не должно помешать игре запуститься: чиним или выбрасываем, игра заведёт его заново
+  const int=(v,a,z)=>Number.isInteger(v)&&v>=a&&v<=z;
+  const fix=s=>{const kk={};if(plain(s.keys))for(const k in KB0)if(typeof s.keys[k]==='string'&&/^[A-Za-z0-9]{1,24}$/.test(s.keys[k]))kk[k]=s.keys[k];s.keys=kk;if(!int(s.q,-1,3))delete s.q;if(!int(s.qb,0,3))delete s.qb;
+    const d=s.day;if(!(plain(d)&&Array.isArray(d.t)&&d.t.length===3&&d.t.every(q=>Array.isArray(q)&&q.length&&q.every(x=>int(x,0,1e6)))))delete s.day;
+    s.ph=Array.isArray(s.ph)?s.ph.filter(p=>plain(p)&&Number.isInteger(p.t)&&Number.isInteger(p.c)&&Array.isArray(p.l)&&p.l.length&&p.l.every(plain)):[];
+    if(plain(s.st))for(const k of['cp','co'])if(s.st[k]&&!(plain(s.st[k])&&int(s.st[k].ch,0,ST.CH.length-1)))s.st[k]=null};
+  const read=t=>{try{const j=JSON.parse(t,(k,v)=>typeof v==='string'?v.replace(/[<>]/g,''):v);if(!plain(j)||j.skotoboynya!==1||!plain(j.s)||!ok(j.s,0))return null;
+    // вид настроек должен совпадать с тем, что ждёт игра
+    for(const k in S0)if(k in j.s&&S0[k]!==null&&typeof j.s[k]!==typeof S0[k])delete j.s[k];fix(j.s);
+    const ph={};if(plain(j.ph))for(const k of Object.keys(j.ph))if(/^\d{1,16}$/.test(k)&&typeof j.ph[k]==='string'&&/^data:image\/(jpeg|webp|png);base64,[\w+/=]+$/.test(j.ph[k]))ph[k]=j.ph[k];return{s:j.s,ph}}catch(e){return null}};
+  const pack=()=>{save();let ph={};try{ph=JSON.parse(localStorage.getItem(PH)||'{}')}catch(e){}return JSON.stringify({skotoboynya:1,v:VER,s:S,ph})};
+  const put=g=>{const a=localStorage.getItem('gnil3d'),p=localStorage.getItem(PH);try{localStorage.setItem('gnil3d',JSON.stringify(g.s));localStorage.setItem(PH,JSON.stringify(g.ph))}catch(e){try{for(const[k,v]of[['gnil3d',a],[PH,p]])v===null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(x){}return false}return true};
+  $('s-out').onclick=()=>{calm();const a=document.createElement('a'),u=URL.createObjectURL(new Blob([pack()],{type:'application/json'}));a.href=u;a.download='Skotoboynya-save.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),30000);say(T.out)};
+  b.onclick=()=>{if(got){const g=got;if(put(g)){SAVEOFF=GAMEOFF=1;location.reload()}else{calm();say(T.full)}return}say('');$('s-pick').value='';$('s-pick').click()};
+  $('s-pick').onchange=async e=>{const f=e.target.files[0];if(!f)return;calm();const g=f.size<8e6?read(await f.text()):null;if(!g){say(T.bad);return}got=g;b.textContent=T.rep;say(T.sure);tm=setTimeout(()=>{calm();say('')},20000)};
+  $('s-file').hidden=/Android|iPhone|iPad/.test(navigator.userAgent);
+  // посреди матча чужое сохранение не открыть: он бы оборвался у всех
+  return{read,pack,put,row:p=>{calm();say('');b.hidden=p}}})();
+
+</script>
+<script>
+'use strict';
 // Запуск, интерфейс, камера и управление.
 let flash=0,flashW=0,gray=0,tick=0,pausedAt=0,introSkull=null;
 const P=(g,c,pts)=>{g.fillStyle=c;g.beginPath();pts.forEach((p,i)=>i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]));g.closePath();g.fill()};
@@ -9046,7 +9080,7 @@ let fpsT=0,fpsN=0;
 
 /* ---------- экраны и управление ---------- */
 const scr=['photos','story','st-end','menu','learn','daily','shop','edit','role','net','how','settings','pause','end'];let backTo='menu',locked=false,canLock=false,curX=.5,curY=.5;
-const VER='1.32';
+const VER='1.33';
 // подсветка выбранной кнопки нужна только тем, кто ходит по меню клавишами
 let KBN0=false;addEventListener('keydown',e=>{if(/^(Tab|Arrow)/.test(e.code))KBN0=true},true);for(const t of['pointerdown','pointermove'])addEventListener(t,()=>{KBN0=false},true);
 function show(n){if(grabKey&&n!=='settings'){grabKey=null;keyRows()}for(const s of scr)$(s).hidden=s!==n;document.body.classList.toggle('play',!n);if(n){const b=$(n).querySelector('button');if(b&&KBN0)b.focus({preventScroll:true});else if(document.activeElement&&document.activeElement!==document.body)document.activeElement.blur();HOT.off()}}
@@ -9139,7 +9173,7 @@ function slide(e){if(e._sl)return;e._sl=1;let id=null,x=0,f=0;const put=()=>{f=0
   e.addEventListener('pointermove',q=>{if(q.pointerId!==id)return;if(q.pointerType==='mouse'&&!(q.buttons&1)){end(q);return}x=q.clientX;f||=requestAnimationFrame(put)});for(const n of['pointerup','pointercancel','lostpointercapture'])e.addEventListener(n,end);e.addEventListener('click',q=>q.preventDefault())}
 function bindSettings(){keyRows();for(const k in SEG)seg('s-'+k,'v',k,SEG[k]||null);for(const k of RNG){const e=$('s-'+k),o=e.nextElementSibling,up=()=>{o.textContent=k==='fpsl'?(S[k]>=180?'180+':S[k]):S[k]+(k==='fov'?'°':'%')};e.value=S[k];up();e.oninput=()=>{S[k]=+e.value;up();slid(k)};slide(e)}}
 $('s-reset').onclick=()=>{Object.assign(S,S0,{diff:S.diff,skin:S.skin,ksk:S.ksk,gm:S.gm,map:S.map,nick:S.nick,rvk:S.rvk,rst:S.rst,rlast:S.rlast,mui:S.mui,btn:S.btn,acc:S.acc,lang:S.lang,keys:{}});save();setQual(S.q,1);A.vol();look();skinUi();tips()};
-const setTabs=()=>{$('s-edit').hidden=backTo==='pause';$('s-vib').hidden=!TC.on&&!matchMedia('(pointer:coarse)').matches};
+const setTabs=()=>{$('s-edit').hidden=backTo==='pause';SVF.row(backTo==='pause');$('s-vib').hidden=!TC.on&&!matchMedia('(pointer:coarse)').matches};
 const tabs=[...document.querySelectorAll('#s-tabs button')];for(const b of tabs)b.onclick=()=>{if(grabKey){grabKey=null;keyRows()}for(const t of tabs){const on=t===b;t.setAttribute('aria-pressed',on);$(t.dataset.t).hidden=!on}};
 // --- смена клавиш: нажал на строку, потом на новую клавишу. Занятая клавиша меняется местами.
 let grabKey=null,grabAt=0;
